@@ -1,66 +1,52 @@
 <?php
 
-use App\Helpers\CustomPageHelper;
+use Illuminate\Support\Facades\Route;
+use Weboldalnet\WebshopPickup\Http\Controllers\Admin\PickupCalendarController;
+use Weboldalnet\WebshopPickup\Http\Controllers\Admin\PickupItemSettingsController;
+use Weboldalnet\WebshopPickup\Http\Controllers\Admin\PickupLocationController;
+use Weboldalnet\WebshopPickup\Http\Controllers\Admin\PickupProductionController;
+use Weboldalnet\WebshopPickup\Http\Controllers\Admin\PickupSettingsController;
+use Weboldalnet\WebshopPickup\Http\Controllers\Site\PickupAvailabilityController;
 
-use App\Http\Controllers\Admin\Article\ArticleController;
-
-Route::namespace('App\Http\Controllers\Site')->domain(getSiteDomain())->middleware('web', 'site_share')->group(function () {
-    /** ----- Blog funkciók ----- */
-    Route::middleware('has.blog')->group(function () {
-        Route::get('/' . CustomPageHelper::SITE_URL_LIST[CustomPageHelper::BLOG], 'ArticleController@getArticleListPage');
-        Route::get('/blog/{categoryName}-{categoryId}', 'ArticleController@getCategoryPage')
-            ->where('categoryName', '[a-z0-9-]+')
-            ->where('categoryId', '^[c]([0-9]+)');
-
-        Route::get('/cikk/{articleTitle}-{articleId}', 'ArticleController@getArticlePage')
-            ->where('articleTitle', '[a-z0-9-]+')
-            ->where('articleId', '^[a]([0-9]+)');
-
-        Route::get('/cikkek/kereses', 'ArticleController@getArticleSearchPage');
-    });
-    Route::get('/get-article-ajax', 'ArticleController@getArticleAjax');
-    Route::get('/article-search-ajax', 'ArticleController@searchArticleAjax');
-    Route::get('/article-paginate-ajax', 'ArticleController@articlePaginateAjax');
-
-    // --- Címkék -----
-    Route::get('/' . CustomPageHelper::SITE_URL_LIST[CustomPageHelper::LABELS], 'LabelController@getLabelListPage');
-    Route::get('/cimke/{labelName}-{pageId}', 'LabelController@getLabelPage')
-        ->where('labelName', '[a-z0-9-]+')
-        ->where('pageId', '^[l]([0-9]+)');
-    /** ------------------------ */
-});
-
-Route::namespace('App\Http\Controllers\Admin')->domain(getAdminDomain())->middleware('web', 'admin_share')->group(function () {
-
-    Route::middleware('auth:admin')->group(function () {
-        Route::namespace('Article')->group(function () {
-            // Cikk kategória
-            Route::get('/article-category-list', 'ArticleCategoryController@getArticleCategories');
-            Route::get('/article-category', 'ArticleCategoryController@getArticleCategory');
-            Route::post('/save-article-category', 'ArticleCategoryController@saveArticleCategory');
-            Route::get('/update-article-category-order', 'ArticleCategoryController@updateArticleCategoryOrder');
-            Route::get('/available-article-category', 'ArticleCategoryController@availableArticleCategory');
-            Route::get('/delete-article-category', 'ArticleCategoryController@deleteArticleCategory');
-            Route::get('/toggle-rss', 'ArticleCategoryController@toggleRss');
-
-            Route::get('/article-list', 'ArticleController@getArticleList');
-            //Route::get('/article-list', [ArticleController::class => 'getArticleList']);
-            Route::get('/article-list-filter', 'ArticleController@getArticleListFilterPage');
-            Route::get('/article', 'ArticleController@getArticle');
-            Route::post('/save-article', 'ArticleController@saveArticle');
-            Route::get('/available-article', 'ArticleController@availableArticle');
-            Route::get('/highlight-article', 'ArticleController@highlightArticle');
-
-            Route::get('/update-article-gallery-order', 'ArticleController@updateArticleGalleryOrder');
-
-            Route::get('/delete-article', 'ArticleController@deleteArticle');
-            Route::get('/delete-article-image', 'ArticleController@deleteArticleImage');
-
-            // Címke management
-            Route::get('/label-list', 'LabelController@getLabelList');
-            Route::get('/label', 'LabelController@getLabel');
-            Route::post('/save-label', 'LabelController@saveLabel');
-            Route::get('/delete-label', 'LabelController@deleteLabel');
+/*
+ * webshop-pickup útvonalai (2026-11-27).
+ * - Site: a pénztár naptárának és idősávjainak JSON-ja a vásárló kosarához (munkamenet kell: web + site_share).
+ * - Admin: /webshop/pickup/* — a core a /webshop/* címeket a Webshop joghoz köti.
+ */
+Route::middleware('web')->group(function () {
+    Route::domain(getSiteDomain())
+        ->middleware('site_share')
+        ->prefix('webshop-pickup')
+        ->name('site.webshop-pickup.')
+        ->group(function () {
+            Route::get('/calendar', [PickupAvailabilityController::class, 'calendar'])->middleware('throttle:120,1')->name('calendar');
+            Route::get('/slots', [PickupAvailabilityController::class, 'slots'])->middleware('throttle:120,1')->name('slots');
         });
-    });
+
+    Route::domain(getAdminDomain())
+        ->middleware(['admin_share', 'auth:admin'])
+        ->prefix('webshop/pickup')
+        ->name('admin.webshop.pickup.')
+        ->group(function () {
+            Route::get('/settings', [PickupSettingsController::class, 'index'])->name('settings.index');
+            Route::post('/settings', [PickupSettingsController::class, 'store'])->name('settings.store');
+
+            Route::get('/locations', [PickupLocationController::class, 'index'])->name('locations.index');
+            Route::get('/locations/create', [PickupLocationController::class, 'create'])->name('locations.create');
+            Route::post('/locations', [PickupLocationController::class, 'store'])->name('locations.store');
+            Route::get('/locations/{location}/edit', [PickupLocationController::class, 'edit'])->name('locations.edit');
+            Route::put('/locations/{location}', [PickupLocationController::class, 'update'])->name('locations.update');
+            Route::delete('/locations/{location}', [PickupLocationController::class, 'destroy'])->name('locations.destroy');
+
+            Route::get('/calendar', [PickupCalendarController::class, 'index'])->name('calendar.index');
+            Route::post('/calendar/days', [PickupCalendarController::class, 'storeDay'])->name('calendar.days.store');
+            Route::delete('/calendar/days/{day}', [PickupCalendarController::class, 'destroyDay'])->name('calendar.days.destroy');
+
+            Route::get('/production', [PickupProductionController::class, 'index'])->name('production.index');
+            Route::get('/reservations/{reservation}/edit', [PickupProductionController::class, 'edit'])->name('reservations.edit');
+            Route::put('/reservations/{reservation}', [PickupProductionController::class, 'update'])->name('reservations.update');
+
+            Route::get('/items', [PickupItemSettingsController::class, 'index'])->name('items.index');
+            Route::post('/items', [PickupItemSettingsController::class, 'store'])->name('items.store');
+        });
 });
